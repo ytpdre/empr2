@@ -147,6 +147,11 @@
         <div class="setd">网格 GLB 已在导出侧烘焙 EMPR_YUP 旋转节点（绕 X 轴 -90°），数据本身即 Y-up；动画轨道坐标不变，随骨架一同转换。当前状态：<b id="setYup">—</b></div>
       </div>
       <div class="setblk">
+        <div class="sett">跨域加速</div>
+        <div class="setd">页面启动时会带 Range 实测 AtomGit 分片能否被本浏览器直接跨域读取（206/200 + 字节数校验）。可用即显示“跨域加速已启用”，模型走 AtomGit 直读；被 CORS 拦截时自动降级 GitHub 代理。当前状态：<b id="setCors">检测中…</b></div>
+        <button id="btnCors" type="button">重新检测</button>
+      </div>
+      <div class="setblk">
         <div class="sett">场景</div>
         <div class="setd">已加载模型：<b id="setCnt">0</b> 个</div>
       </div>
@@ -170,6 +175,7 @@
       <div class="meta" id="hMeta"></div>
       <div class="warn" id="hWarn"></div>
       <div id="hMir" style="font:12px/1.5 ui-monospace,Menlo,monospace;color:#7fb6ff;margin-top:6px"></div>
+      <div id="hCors" role="status" title="点击重新检测跨域能力" style="font:12px/1.5 ui-monospace,Menlo,monospace;color:#8a8f98;margin-top:4px;cursor:pointer"></div>
     </div>
     <div id="bar">
       <select id="selAnim"><option value="">— 无动画 —</option></select>
@@ -266,6 +272,7 @@ function syncSetPane(){
   const c = $('#setCnt'); if(c) c.textContent = String(LIVE.length);
   const y = $('#setYup');
   if(y) y.textContent = (YUP_MODE === 'baked') ? '导出侧已烘焙（Y-up 数据）' : '进入场景前转换（Y-up）';
+  paintCors();
 }
 // 数据侧转换：整个 glTF 场景挂在旋转组下，等价于导出时把 UE Z-up 转成 glTF Y-up
 function applyYUp(obj){
@@ -356,6 +363,8 @@ async function boot(){
   const first = (want && MF.meshes.find(m => m.out === want)) || MF.meshes[0];
   if(first) selectMesh(first);
   paintMirror();
+  paintCors();
+  probeCors();          // 不阻塞首帧：异步实测跨域能力，结果回来后再刷新提示
   animate();
 }
 function MATCH_SIZE(n){ return n ? `(${n})` : ''; }
@@ -512,6 +521,96 @@ function paintMirror(){
   }
 }
 
+/* ---------- 跨域能力检测 ----------
+   目的：启动时实测本浏览器能否直接跨域读取 AtomGit 分片（含 302 后的 file-cdn）。
+   判定为“可用”需同时满足：状态码 206/200、返回字节数与请求 Range 一致、响应可被 JS 读取。
+   装油猴桥（GM_xmlhttpRequest）时视为跨域加速可用（由脚本代为跨域）；两者都没有则判定被 CORS 拦截。
+   检测结果同时决定 fetchPacked 是否值得先试 AtomGit 镜像（避免每次无谓等待）。 */
+const XCORS = {state:'idle', kind:'', ms:0, bytes:0, note:'', at:0}; // state: idle | probing | on | off
+try{ window.__emprCors = XCORS; }catch(e){}
+
+function corsText(){
+  if(XCORS.state === 'probing') return '跨域检测：探测 AtomGit 分片…';
+  if(XCORS.state === 'on'){
+    if(XCORS.kind === 'bridge') return '跨域加速已启用 · 油猴桥直读 AtomGit';
+    return `跨域加速已启用 · AtomGit 直读 ${(XCORS.bytes/1024).toFixed(0)}KB / ${XCORS.ms}ms`;
+  }
+  if(XCORS.state === 'off'){
+    return '跨域加速未启用 · AtomGit 被 CORS 拦截，走 GitHub 代理'
+      + (XCORS.note ? `（${XCORS.note}）` : '');
+  }
+  return '跨域检测：未开始';
+}
+function paintCors(){
+  const el = $('#hCors'), s = $('#setCors');
+  const t = corsText();
+  const on = XCORS.state === 'on';
+  if(el){
+    el.textContent = t;
+    el.style.color = on ? '#4ade80' : (XCORS.state === 'off' ? 'var(--warn)' : '#8a8f98');
+  }
+  if(s){ s.textContent = t.replace(/^跨域(检测|加速)[:：]?/, ''); }
+}
+
+async function probeCors(){
+  const BR = bridge();
+  if(!MIRROR || !Array.isArray(MIRROR.chunks) || !MIRROR.chunks.length){
+    XCORS.state = 'off'; XCORS.kind = 'no-mirror'; XCORS.note = '无镜像索引';
+    paintCors(); return XCORS;
+  }
+  const c = MIRROR.chunks[0];
+  const want = Math.min(65536, c.size);   // 只取 64KB 探针，不动大流量
+  XCORS.state = 'probing'; XCORS.kind = BR ? 'bridge' : ''; XCORS.note = ''; XCORS.bytes = 0; XCORS.ms = 0;
+  paintCors();
+  const t0 = performance.now();
+  let st = 0, got = 0, err = '';
+  try{
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 15000);
+    let ab = null;
+    try{
+      const r = await fetch(MIRROR.base + c.name,
+        {headers:{Range:`bytes=0-${want - 1}`}, cache:'no-store', signal: ctl.signal});
+      st = r.status;
+      ab = await r.arrayBuffer();     // 被 CORS / CORB 拦截时此处抛错；no-cors 的 opaque 响应同样不可读
+    }finally{ clearTimeout(timer); }
+    got = ab ? ab.byteLength : 0;
+  }catch(e){
+    err = (e && e.message) || String(e);
+  }
+  const ms = Math.round(performance.now() - t0);
+  if((st === 206 || st === 200) && got === want){
+    XCORS.state = 'on'; XCORS.kind = 'direct'; XCORS.ms = ms; XCORS.bytes = got; XCORS.note = `HTTP ${st}`;
+  }else if(BR){
+    XCORS.state = 'on'; XCORS.kind = 'bridge'; XCORS.ms = ms; XCORS.bytes = got;
+    XCORS.note = err ? '直连被拦截，走油猴桥' : `直连不可用（HTTP ${st || '-'}），走油猴桥`;
+  }else{
+    XCORS.state = 'off'; XCORS.kind = 'blocked'; XCORS.ms = ms;
+    XCORS.note = err ? String(err).slice(0, 60) : `HTTP ${st} · ${got}/${want}B`;
+  }
+  XCORS.at = Date.now();
+  paintCors();
+  return XCORS;
+}
+
+// 命中真实加载时也用实测结果校准：AtomGit 直读取流成功即说明跨域可用
+function markCorsFromLoad(ok, viaBridge){
+  if(ok){
+    if(viaBridge){ XCORS.state = 'on'; XCORS.kind = 'bridge'; }
+    else if(XCORS.state !== 'on'){ XCORS.state = 'on'; XCORS.kind = 'direct'; XCORS.note = '实测取流成功'; }
+  }else if(!viaBridge && XCORS.state === 'on' && XCORS.kind === 'direct'){
+    XCORS.state = 'off'; XCORS.kind = 'blocked'; XCORS.note = '取流失败';
+  }else{
+    return;
+  }
+  paintCors();
+}
+
+function mirrorUsable(){
+  // 跨域可用（直读或油猴桥）才优先走 AtomGit；已判定被拦截则直接走代理，省掉一次必然失败的等待
+  return !!MIRROR && (!!bridge() || XCORS.state !== 'off');
+}
+
 function packFor(rel){
   if(!PACKS || !PACKS.files) return null;
   const k = String(rel || '').replace(/^\.\//, '');
@@ -624,7 +723,7 @@ function raceSrcs(list, rec, label){
 
 async function fetchPacked(rec, label){
   const srcs = (PACKS && PACKS.sources && PACKS.sources.length) ? PACKS.sources : FALLBACK_SOURCES;
-  const useMirror = !!MIRROR;
+  const useMirror = mirrorUsable();
 
   // 1) AtomGit 镜像优先（桥或 CORS 可用），失败再降级代理
   if(useMirror){
@@ -632,9 +731,11 @@ async function fetchPacked(rec, label){
     try{
       const buf = await readAtomGit(rec.off, rec.len, label);
       logSrc(bridge() ? 'atomgit+bridge' : 'atomgit', rec.len, performance.now() - t0, true);
+      markCorsFromLoad(true, !!bridge());
       return buf;
     }catch(e){
       logSrc(bridge() ? 'atomgit+bridge' : 'atomgit', rec.len, performance.now() - t0, false);
+      markCorsFromLoad(false, !!bridge());
       console.warn('[src] AtomGit 镜像失败，降级代理', e && e.message);
     }
   }
@@ -966,6 +1067,8 @@ $('#swAutoClear').onchange = e => {
 $('#btnClear').onclick = () => clearScene(false);
 $('#btnClearBar').onclick = () => clearScene(false);
 $('#btnStackOff').onclick = () => { keepOnlyCurrent(); setLoad('已只保留当前模型'); };
+$('#btnCors').onclick = () => probeCors();
+$('#hCors').onclick = () => probeCors();
 $('#qMesh').oninput = e => { filterMesh = e.target.value.trim(); buildMeshList(); };
 $('#qTex').oninput = e => {
   const q = e.target.value.toLowerCase();
