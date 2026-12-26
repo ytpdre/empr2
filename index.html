@@ -1,0 +1,1051 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Empr2 · Emilia's PLAYROOM — Y-up glTF 资产浏览器</title>
+<style>
+  :root{
+    --bg:#15171b; --panel:#1d2026; --panel2:#23272f; --line:#31363f;
+    --fg:#e6e9ef; --dim:#9aa3b2; --acc:#5aa9ff; --ok:#4cc38a; --warn:#e0b341;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);
+    font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans CJK SC",sans-serif}
+  #app{display:flex;height:100%;overflow:hidden;position:relative}
+  #side{width:340px;min-width:300px;background:var(--panel);border-right:1px solid var(--line);
+    display:flex;flex-direction:column;overflow:hidden;
+    transition:width .18s ease,min-width .18s ease,border-right-color .18s ease}
+  .shead{display:flex;align-items:flex-start;gap:6px}
+  .shead h1{flex:1;min-width:0}
+  #btnFold{flex:0 0 auto;margin:12px 8px 0 0;width:26px;height:26px;padding:0;cursor:pointer;
+    background:var(--panel2);color:var(--dim);border:1px solid var(--line);border-radius:6px;
+    font-size:12px;line-height:1}
+  #btnFold:hover{color:var(--fg);border-color:var(--acc)}
+  body.side-folded #side{width:0;min-width:0;border-right-color:transparent}
+  #btnUnfold{position:absolute;left:12px;top:12px;z-index:20;display:none;cursor:pointer;
+    background:rgba(21,23,27,.9);color:var(--fg);border:1px solid var(--line);border-radius:6px;
+    padding:6px 9px;font-size:12px;line-height:1;backdrop-filter:blur(6px)}
+  #btnUnfold:hover{border-color:var(--acc)}
+  body.side-folded #btnUnfold{display:block}
+  body.side-folded #hud{left:60px}
+  #side h1{margin:0;padding:12px 14px 8px;font-size:14px;font-weight:600;letter-spacing:.02em}
+  #side h1 small{display:block;font-weight:400;color:var(--dim);font-size:11px;margin-top:2px}
+  .tabs{display:flex;border-bottom:1px solid var(--line)}
+  .tabs button{flex:1;padding:8px 4px;background:none;border:0;color:var(--dim);cursor:pointer;
+    font-size:12px;border-bottom:2px solid transparent}
+  .tabs button.on{color:var(--acc);border-bottom-color:var(--acc)}
+  .pane{flex:1;overflow:auto;padding:8px}
+  .pane::-webkit-scrollbar{width:8px}
+  .pane::-webkit-scrollbar-thumb{background:#3a414d;border-radius:4px}
+  .row{padding:6px 8px;border-radius:6px;cursor:pointer;display:flex;gap:8px;align-items:baseline}
+  .row:hover{background:var(--panel2)}
+  .row.on{background:#2a3a52;color:#fff}
+  .row .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:ltr}
+  .row .tag{color:var(--dim);font-size:11px;flex:0 0 auto}
+  .grp{margin:8px 0 4px;padding:4px 8px;color:var(--dim);font-size:11px;text-transform:uppercase;
+    letter-spacing:.06em;border-top:1px solid var(--line)}
+  .grp:first-child{border-top:0}
+  input[type=search]{width:100%;padding:7px 9px;background:var(--panel2);border:1px solid var(--line);
+    border-radius:6px;color:var(--fg);font-size:12px}
+  #view{flex:1;position:relative;min-width:0}
+  canvas{display:block}
+  #hud{position:absolute;left:12px;top:12px;background:rgba(21,23,27,.82);border:1px solid var(--line);
+    border-radius:8px;padding:10px 12px;max-width:min(460px,60vw);backdrop-filter:blur(6px)}
+  #hud .ttl{font-weight:600;font-size:13px;word-break:break-all}
+  #hud .meta{color:var(--dim);font-size:11px;margin-top:3px;word-break:break-all}
+  #hud .warn{color:var(--warn);font-size:11px;margin-top:4px}
+  #bar{position:absolute;left:12px;right:12px;bottom:12px;display:flex;gap:8px;flex-wrap:wrap;
+    align-items:center;background:rgba(21,23,27,.82);border:1px solid var(--line);border-radius:8px;
+    padding:8px 10px;backdrop-filter:blur(6px)}
+  #bar select,#bar button{background:var(--panel2);color:var(--fg);border:1px solid var(--line);
+    border-radius:6px;padding:6px 8px;font-size:12px;cursor:pointer}
+  #bar button:hover,#bar select:hover{border-color:var(--acc)}
+  #bar .sp{flex:1}
+  .setblk{padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);
+    margin-bottom:8px}
+  .sett{font-size:12px;font-weight:600;margin-bottom:6px}
+  .setd{font-size:11px;color:var(--dim);margin-top:6px;line-height:1.55}
+  .sw{display:flex;align-items:center;gap:7px;cursor:pointer;font-size:12px}
+  .sw input{width:14px;height:14px;accent-color:var(--acc);margin:0}
+  .setblk button{margin-top:8px;width:100%;padding:6px 8px;background:var(--panel);color:var(--fg);
+    border:1px solid var(--line);border-radius:6px;font-size:12px;cursor:pointer}
+  .setblk button:hover{border-color:var(--acc)}
+  #side h1 small .yup{color:var(--ok)}
+  .tex{display:flex;flex-direction:column;gap:2px;padding:7px 8px;border-radius:6px;
+    border:1px solid var(--line);margin-bottom:6px;background:var(--panel2)}
+  .tex .mn{font-size:12px;font-weight:600;word-break:break-all}
+  .tex select{width:100%;background:var(--panel);color:var(--fg);border:1px solid var(--line);
+    border-radius:5px;padding:4px;font-size:11px}
+  .tex .sc{font-size:10px;color:var(--dim)}
+  /* 加载信息不再居中遮挡：仅作隐藏载体，供脚本/自测读取 */
+  #ld{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);
+    white-space:nowrap;pointer-events:none;opacity:0}
+  #bar #btnSt{display:inline-flex;align-items:center;gap:0}
+  #stDot{width:7px;height:7px;border-radius:50%;background:#5a6270;display:inline-block;margin-right:5px}
+  #btnSt.busy #stDot{background:var(--acc);animation:stPulse 1s ease-in-out infinite}
+  @keyframes stPulse{0%,100%{opacity:1}50%{opacity:.25}}
+  #stPop{position:fixed;right:12px;bottom:66px;width:min(340px,calc(100vw - 24px));max-height:42vh;
+    overflow:auto;background:rgba(21,23,27,.95);border:1px solid var(--line);border-radius:8px;
+    padding:9px 10px;z-index:45;box-shadow:0 10px 26px rgba(0,0,0,.45)}
+  #stPop[hidden]{display:none}
+  #stPop .sh{font-size:11px;color:var(--dim);margin-bottom:5px}
+  #stNow{font-size:12px;color:var(--fg);word-break:break-all}
+  #stNow.busy{color:var(--acc)}
+  #stLog{font:11px/1.55 ui-monospace,Menlo,monospace;color:var(--dim);margin-top:7px;
+    padding-top:7px;border-top:1px solid var(--line);white-space:pre-wrap;word-break:break-all}
+  /* 窄屏：侧栏改为覆盖层，默认收起，避免挤占/遮挡模型画面 */
+  @media (max-width:700px){
+    #side{position:absolute;left:0;top:0;bottom:0;z-index:40;width:300px;min-width:0;
+      box-shadow:8px 0 22px rgba(0,0,0,.5)}
+    body.side-folded #side{width:0;box-shadow:none}
+    #btnUnfold{left:12px;top:12px;z-index:41}
+    #hud{left:56px;right:12px}
+    #stPop{max-height:46vh}
+  }
+  a{color:var(--acc)}
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="side">
+    <div class="shead">
+      <h1>Emilia's PLAYROOM <span style="color:var(--acc)">2</span>
+        <small id="stat">加载索引中…</small>
+      </h1>
+      <button id="btnFold" type="button" title="收起侧栏" aria-label="收起侧栏">«</button>
+    </div>
+    <div class="tabs">
+      <button data-tab="mesh" class="on">模型 <span id="cMesh"></span></button>
+      <button data-tab="tex">材质 <span id="cTex"></span></button>
+      <button data-tab="set">设置</button>
+      <button data-tab="info">说明</button>
+    </div>
+    <div class="pane" id="paneMesh">
+      <input type="search" id="qMesh" placeholder="搜索模型名 / 骨骼签名">
+      <div id="listMesh"></div>
+    </div>
+    <div class="pane" id="paneTex" hidden>
+      <input type="search" id="qTex" placeholder="过滤贴图文件名">
+      <div id="listTex"></div>
+    </div>
+    <div class="pane" id="paneSet" hidden>
+      <div class="setblk">
+        <div class="sett">叠加显示</div>
+        <label class="sw"><input type="checkbox" id="swStack"><span>允许同时显示多个模型</span></label>
+        <div class="setd">关闭时（默认），选择新模型会先移除场景中已有模型，只保留一个。开启后新模型叠加在场景里，可做多模型对比。</div>
+        <button id="btnStackOff" type="button">只保留当前模型</button>
+      </div>
+      <div class="setblk">
+        <div class="sett">清屏</div>
+        <label class="sw"><input type="checkbox" id="swAutoClear" checked><span>选择模型前自动清屏</span></label>
+        <div class="setd">关闭后选模型不清屏，效果等同叠加显示；也可随时点下面按钮立即清空场景。</div>
+        <button id="btnClear" type="button">立即清屏</button>
+      </div>
+      <div class="setblk">
+        <div class="sett">坐标轴（Z-up → Y-up）</div>
+        <div class="setd">本站在数据进入场景前完成 UE Z-up 到 glTF Y-up 的转换，模型直立、不再躺倒。当前状态：<b id="setYup">—</b></div>
+      </div>
+      <div class="setblk">
+        <div class="sett">场景</div>
+        <div class="setd">已加载模型：<b id="setCnt">0</b> 个</div>
+      </div>
+    </div>
+    <div class="pane" id="paneInfo" hidden>
+      <p style="color:var(--dim)">本页是 empr2：<b>导出侧已把 UE Z-up 转换为 glTF Y-up</b> 的版本。
+      网格 GLB 在每个 scene 根节点之上烘焙了 EMPR_YUP 旋转节点（绕 X 轴 -90°），
+      因此模型在其他工具（Blender / three.js）中单独打开也是直立的。</p>
+      <p style="color:var(--dim)">资源来自转换产物：PSK/PSKX → GLB（含骨骼蒙皮），
+      PSA → 动画 GLB，PNG → WebP。模型与动画按骨骼名集合配对，网页端在运行时把贴图挂到材质槽。</p>
+      <p style="color:var(--dim)">“设置”页可控制：叠加显示（同时保留多个模型）与清屏（选模型前自动清空 / 立即清空）。</p>
+      <p style="color:var(--dim)">操作：左键旋转 / 滚轮缩放 / 右键平移。底部可切换动画与倍速。</p>
+      <p style="color:var(--dim)">贴图自动匹配为文件名启发式预选，可能不准；在“贴图”页或材质槽下拉中手动指定即可。</p>
+      <div id="failBox"></div>
+    </div>
+  </aside>
+  <main id="view">
+    <button id="btnUnfold" type="button" title="展开侧栏" aria-label="展开侧栏">»</button>
+    <div id="hud">
+      <div class="ttl" id="hTitle">—</div>
+      <div class="meta" id="hMeta"></div>
+      <div class="warn" id="hWarn"></div>
+      <div id="hMir" style="font:12px/1.5 ui-monospace,Menlo,monospace;color:#7fb6ff;margin-top:6px"></div>
+    </div>
+    <div id="bar">
+      <select id="selAnim"><option value="">— 无动画 —</option></select>
+      <button id="btnPlay">暂停</button>
+      <select id="selSpeed">
+        <option value="1">1.0×</option><option value="0.5">0.5×</option>
+        <option value="0.25">0.25×</option><option value="2">2.0×</option>
+      </select>
+      <span class="sp"></span>
+      <button id="btnClearBar" title="清空场景中所有模型">清屏</button>
+      <button id="btnWire">线框</button>
+      <button id="btnReset">重置视角</button>
+      <button id="btnShot">截图</button>
+      <button id="btnSt" type="button" aria-expanded="false" title="查看加载状态"><span id="stDot"></span>状态</button>
+    </div>
+    <div id="stPop" hidden>
+      <div class="sh">加载状态（点“状态”关闭）</div>
+      <div id="stNow">— 无进行中的加载 —</div>
+      <div id="stLog"></div>
+    </div>
+    <div id="ld" hidden>加载模型…</div>
+  </main>
+</div>
+
+<script type="importmap">
+{"imports":{
+  "three":"https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+
+const $ = s => document.querySelector(s);
+const view = $('#view');
+const loader = new GLTFLoader();
+const texLoader = new THREE.TextureLoader();
+
+const renderer = new THREE.WebGLRenderer({antialias:true, preserveDrawingBuffer:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+view.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x15171b);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x404860, 2.2));
+const key = new THREE.DirectionalLight(0xffffff, 2.6); key.position.set(2,4,3); scene.add(key);
+const fill = new THREE.DirectionalLight(0x9fc4ff, 1.2); fill.position.set(-3,1,-2); scene.add(fill);
+const grid = new THREE.GridHelper(8, 16, 0x39404c, 0x272b33);
+grid.position.y = -0.001; scene.add(grid);
+
+const camera = new THREE.PerspectiveCamera(38, 1, 0.01, 2000);
+camera.position.set(0, 1.4, 3.4);
+const controls = new OrbitControls(camera, renderer.domElement);
+let autoFit = true;
+controls.addEventListener('start', () => { autoFit = false; });
+controls.enableDamping = true; controls.dampingFactor = .08;
+controls.target.set(0, .9, 0);
+
+function resize(){
+  const w = view.clientWidth, h = view.clientHeight;
+  renderer.setSize(w, h, false);
+  renderer.domElement.style.width = w+'px';
+  renderer.domElement.style.height = h+'px';
+  camera.aspect = w/Math.max(h,1); camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(view);
+
+let model = null, mixer = null, clipCache = new Map(), currentClip = null, playing = true;
+
+// ---------- 页面设置：叠加显示 / 清屏 ----------
+// YUP_MODE='baked' 表示 GLB 数据本身已由导出侧转换为 Y-up；'runtime' 表示数据仍是 UE Z-up，
+// 由本站进入场景前统一转换，两种情况页面表现一致（模型直立）。
+let YUP_MODE = 'baked';
+const YUP_Q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+const CFG = { stack:false, autoClear:true };
+let LIVE = [];        // 场景中已加载模型（叠加模式下可能多个）
+let loadSeq = 0;      // 竞态保护：快速连点只让最后一次选择落地
+function loadCfg(){
+  try{
+    const s = JSON.parse(localStorage.getItem('empr2cfg') || '{}');
+    if(typeof s.stack === 'boolean') CFG.stack = s.stack;
+    if(typeof s.autoClear === 'boolean') CFG.autoClear = s.autoClear;
+  }catch(e){}
+}
+function saveCfg(){ try{ localStorage.setItem('empr2cfg', JSON.stringify(CFG)); }catch(e){} }
+loadCfg();
+function syncSetPane(){
+  const a = $('#swStack'), b = $('#swAutoClear');
+  if(a) a.checked = CFG.stack;
+  if(b) b.checked = CFG.autoClear;
+  const c = $('#setCnt'); if(c) c.textContent = String(LIVE.length);
+  const y = $('#setYup');
+  if(y) y.textContent = (YUP_MODE === 'baked') ? '导出侧已烘焙（Y-up 数据）' : '进入场景前转换（Y-up）';
+}
+// 数据侧转换：整个 glTF 场景挂在旋转组下，等价于导出时把 UE Z-up 转成 glTF Y-up
+function applyYUp(obj){
+  if(YUP_MODE === 'baked') return obj;
+  const g = new THREE.Group();
+  g.name = 'EMPR_YUP';
+  g.quaternion.copy(YUP_Q);
+  g.add(obj);
+  return g;
+}
+function unloadOne(o){
+  scene.remove(o); disposeTree(o);
+  const i = LIVE.indexOf(o); if(i >= 0) LIVE.splice(i, 1);
+}
+function clearScene(silent){
+  for(const o of LIVE.slice()) unloadOne(o);
+  LIVE = []; model = null; bindPose = null; matSlots = []; currentClip = null;
+  if(mixer){ mixer.stopAllAction(); mixer = null; }
+  $('#selAnim').innerHTML = '<option value="">— 无动画 —</option>';
+  $('#hTitle').textContent = '—'; $('#hMeta').textContent = ''; $('#hWarn').textContent = '';
+  document.querySelectorAll('#listMesh .row').forEach(e => e.classList.remove('on'));
+  if(!silent) setLoad('已清屏');
+  syncSetPane();
+}
+function keepOnlyCurrent(){
+  const keep = LIVE[LIVE.length - 1] || null;
+  for(const o of LIVE.slice()){ if(o !== keep) unloadOne(o); }
+  LIVE = keep ? [keep] : [];
+  syncSetPane();
+}
+
+let matSlots = [], texIndex = [], texMap = {}, baseUrl = '';
+
+// 加载信息写入右下“状态”浮窗，不再作居中遮罩，不阻挡画面与操作
+const ld = $('#ld'), stNow = $('#stNow'), stLog = $('#stLog'), btnSt = $('#btnSt'), stPop = $('#stPop');
+const stLines = [];
+function setStPop(open){
+  stPop.hidden = !open;
+  btnSt.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if(open){
+    const bh = $('#bar').getBoundingClientRect().height || 44;
+    stPop.style.bottom = (bh + 22) + 'px';
+    stLog.scrollTop = 0;
+  }
+}
+btnSt.onclick = e => { e.stopPropagation(); setStPop(stPop.hidden); };
+stPop.onclick = e => e.stopPropagation();
+addEventListener('click', () => { if(!stPop.hidden) setStPop(false); });
+addEventListener('keydown', e => { if(e.key === 'Escape' && !stPop.hidden) setStPop(false); });
+function pushLog(t){
+  const last = stLines[stLines.length - 1];
+  if(last && last.slice(0, 12) === t.slice(0, 12)) stLines[stLines.length - 1] = t;
+  else stLines.push(t);
+  if(stLines.length > 40) stLines.shift();
+  stLog.textContent = stLines.slice().reverse().join('\n');
+}
+const setLoad = t => {
+  const s = t || '';
+  ld.textContent = s;
+  stNow.textContent = s || '— 无进行中的加载 —';
+  stNow.classList.toggle('busy', !!s);
+  btnSt.classList.toggle('busy', !!s);
+  if(s) pushLog(s);
+};
+
+// ---------- manifest ----------
+let MF = null;
+let curMesh = null;
+
+async function boot(){
+  const [r] = await Promise.all([fetch('manifest.json', {cache:'no-store'}), loadPacks(), loadMirror()]);
+  MF = await r.json();
+  baseUrl = MF.glb_prefix ? String(MF.glb_prefix).replace(/^\/+|\/+$/g, '') + '/' : '';
+  $('#stat').textContent =
+    `${MF.counts.meshes} 模型 · ${MF.counts.anims} 动画 · ${MF.counts.groups} 骨骼组`
+    + (MF.counts.fails ? ` · ${MF.counts.fails} 失败` : '')
+    + (YUP_MODE === 'baked' ? ' · <span class="yup">Y-up 已烘焙</span>' : ' · <span class="yup">Y-up 转换</span>');
+  $('#stat').innerHTML = $('#stat').textContent;
+  $('#cMesh').textContent = MATCH_SIZE(MF.meshes.length);
+  try{
+    const t = await (await fetch('texmap.json', {cache:'no-store'})).json();
+    texIndex = t.textures || []; texMap = t.map || {};
+    $('#cTex').textContent = MATCH_SIZE(texIndex.length);
+  }catch(e){ $('#cTex').textContent = '0'; }
+  buildMeshList(); buildTexPane(); buildFails();
+  const q = new URLSearchParams(location.search);
+  const want = q.get('m');
+  const first = (want && MF.meshes.find(m => m.out === want)) || MF.meshes[0];
+  if(first) selectMesh(first);
+  paintMirror();
+  animate();
+}
+function MATCH_SIZE(n){ return n ? `(${n})` : ''; }
+
+// ---------- mesh list ----------
+let filterMesh = '';
+function buildMeshList(){
+  const box = $('#listMesh'); box.innerHTML = '';
+  const q = filterMesh.toLowerCase();
+  for(const g of MF.groups){
+    const ms = g.meshes.filter(p => !q || p.toLowerCase().includes(q) || g.sig.includes(q));
+    if(!ms.length) continue;
+    const gh = document.createElement('div');
+    gh.className = 'grp';
+    gh.textContent = `骨骼组 ${g.sig} · ${g.bones} 骨 · ${ms.length} 模型 / ${g.anims.length} 动画`;
+    box.appendChild(gh);
+    for(const p of ms){
+      const m = MF.meshes.find(x => x.out === p);
+      const d = document.createElement('div');
+      d.className = 'row' + (curMesh && curMesh.out === p ? ' on' : '');
+      d.dataset.out = p;
+      d.innerHTML = `<span class="nm">${esc(m.title)}</span>`
+        + `<span class="tag">${m.anims.length ? m.anims.length + ' 动画' : '—'}</span>`;
+      d.onclick = () => selectMesh(m);
+      box.appendChild(d);
+    }
+  }
+  if(!box.children.length) box.innerHTML = '<div class="grp">无匹配</div>';
+}
+
+// ---------- mesh load ----------
+async function selectMesh(m){
+  curMesh = m;
+  document.querySelectorAll('#listMesh .row').forEach(e =>
+    e.classList.toggle('on', e.dataset.out === m.out));
+  history.replaceState(null,'','?m=' + encodeURIComponent(m.out));
+  if(isNarrow()) setFold(true); // 窄屏：选完模型即收起侧栏，露出画面
+  setLoad('加载 ' + m.title + ' …');
+  const my = ++loadSeq;
+  const keepOld = CFG.stack || !CFG.autoClear;
+  if(!keepOld){
+    if(mixer){ mixer.stopAllAction(); mixer = null; }
+    for(const o of LIVE.slice()) unloadOne(o);
+    LIVE = []; model = null; bindPose = null; matSlots = [];
+    syncSetPane();
+  }
+
+  try{
+    const gltf = await loadGLB(m.out);
+    if(my !== loadSeq){ disposeTree(gltf.scene); return; } // 过期请求丢弃，杜绝旧模型后到叠加
+    const root = applyYUp(gltf.scene);
+    model = root;
+    bindPose = emprCaptureBind(root);
+    root.traverse(o => { if(o.isMesh){ o.frustumCulled = false; o.castShadow = false; } });
+    scene.add(root);
+    LIVE.push(root);
+    syncSetPane();
+    frame(root);
+
+    // 材质槽
+    matSlots = [];
+    const seen = new Set();
+    model.traverse(o => {
+      if(!o.isMesh) return;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for(const mm of mats){
+        if(!mm || seen.has(mm.uuid)) continue;
+        seen.add(mm.uuid);
+        matSlots.push(mm);
+      }
+    });
+    applyAutoTextures();
+
+    // 动画列表（按骨骼配对）
+    const sel = $('#selAnim'); sel.innerHTML = '<option value="">— 无动画 —</option>';
+    for(const ce of (m.anims || [])){
+      const an = MF.anims.find(x => x.title === ce) || {};
+      const o = document.createElement('option');
+      o.value = an.out || (ce + '.glb');
+      o.textContent = `${ce}${an.frames ? ' · ' + an.frames + 'f' : ''}`;
+      sel.appendChild(o);
+    }
+    $('#hTitle').textContent = m.title;
+    $('#hMeta').textContent =
+      `${(m.bytes/1048576).toFixed(2)} MB · ${fmt(m.verts)} 顶点 · ${fmt(m.tris)} 三角 · `
+      + `${m.bones} 骨 · ${m.materials ?? m.mats ?? 0} 材质 · 组 ${m.bone_sig}`;
+    $('#hWarn').textContent = (m.anims && m.anims.length) ? ''
+      : '该模型骨骼集合无匹配动画，只能静态查看';
+
+    if(m.anims && m.anims.length){ sel.value = sel.options[1].value; await applyAnim(sel.value); }
+    setLoad('');
+  }catch(e){
+    setLoad('加载失败: ' + e.message);
+  }
+}
+
+function resolveUrl(rel){
+  if(!rel) return rel;
+  const r = String(rel);
+  if(/^([a-z]+:)?\/\//i.test(r) || r.charAt(0) === '/') return r;
+  return baseUrl + r.replace(/^\.\//, '');
+}
+
+// ---------- GLB 取流：Release 单容器 + 快源 Range ----------
+// 站点 GLB 总量近 GB，github.io 直连常只有几 KB/s；改为从 Release 上的单容器按 Range
+// 只取目标文件字节，再交给 GLTFLoader.parse。快源按顺序尝试，全失败才回落 Pages 直连。
+const FALLBACK_SOURCES = [
+  'https://gh-proxy.com/',
+  'https://github.fxxk.dedyn.io/',
+  'https://gh.jsdelivr.fyi/'
+];
+let PACKS = null;
+let MIRROR = null;      // AtomGit 分片镜像索引（atomgit.json）
+const SRC_STATS = [];   // 每个源的实际取流记录，供自检 / 调试
+
+function bridge(){
+  const b = (typeof window !== 'undefined') ? window.__emprBridge : null;
+  return (b && b.supports && typeof b.fetchRange === 'function') ? b : null;
+}
+function logSrc(src, bytes, ms, ok){
+  SRC_STATS.push({src, bytes, ms: Math.round(ms), ok, dup: false});
+  if(SRC_STATS.length > 200) SRC_STATS.shift();
+}
+
+async function loadPacks(){
+  try{
+    const r = await fetch('packs.json', {cache:'no-store'});
+    if(!r.ok) return;
+    const p = await r.json();
+    if(p && p.asset && p.files) PACKS = p;
+  }catch(e){ PACKS = null; }
+}
+
+async function loadMirror(){
+  try{
+    const r = await fetch('atomgit.json', {cache:'no-store'});
+    if(!r.ok){ MIRROR = null; return; }
+    const m = await r.json();
+    MIRROR = (m && m.base && Array.isArray(m.chunks) && m.chunks.length && m.total) ? m : null;
+  }catch(e){ MIRROR = null; }
+}
+
+function paintMirror(){
+  const el = $('#hMir');
+  if(!el) return;
+  const BR = bridge();
+  if(!MIRROR){ el.textContent = ''; return; }
+  if(BR){
+    el.textContent = `加速源：AtomGit 镜像 · ${MIRROR.chunks.length} 分片 · ${mbstr(MIRROR.total)}（油猴桥 v${BR.version || '?'}）`;
+  }else{
+    el.innerHTML = '加速源：GitHub 代理 · 可选 <a href="empr-bridge.user.js" target="_blank" '
+      + 'style="color:#7fb6ff;text-decoration:underline">安装油猴脚本</a> 启用 AtomGit 镜像直连';
+  }
+}
+
+function packFor(rel){
+  if(!PACKS || !PACKS.files) return null;
+  const k = String(rel || '').replace(/^\.\//, '');
+  return PACKS.files[k] || null;
+}
+
+const mbstr = n => (n / 1048576).toFixed(1) + 'MB';
+function pctStr(got, total){
+  return total ? `${mbstr(got)}/${mbstr(total)} ${Math.round(got / total * 100)}%` : '';
+}
+
+/* ---- AtomGit 镜像：按全局偏移跨分片取流（桥可用时走 GM_xmlhttpRequest 绕过 CORS） ---- */
+async function readAtomGit(off, len, label){
+  const end = off + len - 1;
+  const jobs = [];
+  for(const c of MIRROR.chunks){
+    const ce = c.off + c.size - 1;
+    if(ce < off || c.off > end) continue;
+    jobs.push({c, s: Math.max(off, c.off), e: Math.min(end, ce)});
+  }
+  if(!jobs.length) throw new Error('镜像无覆盖分片');
+  const BR = bridge();
+  const out = new Uint8Array(len);
+  let got = 0, tick = 0;
+  for(const j of jobs){
+    const url = MIRROR.base + j.c.name;
+    const rel = j.s - j.c.off;
+    const relEnd = rel + (j.e - j.s);
+    let ab = null;
+    if(BR){
+      ab = await BR.fetchRange(url, rel, relEnd, 120000);
+    }else{
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 120000);
+      try{
+        const r = await fetch(url, {headers:{Range: `bytes=${rel}-${relEnd}`}, signal: ctl.signal});
+        if(r.status !== 206 && !r.ok) throw new Error('HTTP ' + r.status);
+        ab = await r.arrayBuffer();
+      }finally{ clearTimeout(timer); }
+    }
+    const u8 = new Uint8Array(ab);
+    const want = j.e - j.s + 1;
+    if(u8.byteLength !== want) throw new Error(`镜像分片长度不符 ${u8.byteLength}/${want}`);
+    out.set(u8, got); got += u8.byteLength;
+    const now = performance.now();
+    if(now - tick > 200){ tick = now; setLoad(`${label} ${pctStr(got, len)}`); }
+  }
+  if(got !== len) throw new Error(`镜像总长不符 ${got}/${len}`);
+  return out.buffer;
+}
+
+/* ---- GitHub Release 单容器 + CDN 代理 Range ---- */
+async function readProxy(prefix, rec, label){
+  const range = `bytes=${rec.off}-${rec.off + rec.len - 1}`;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 90000);
+  try{
+    const r = await fetch(prefix + PACKS.asset, {headers:{Range: range}, signal: ctl.signal});
+    if(r.status !== 206 && !r.ok) throw new Error('HTTP ' + r.status);
+    const buf = new Uint8Array(rec.len);
+    let got = 0, tick = 0;
+    if(r.body && r.body.getReader){
+      const rd = r.body.getReader();
+      for(;;){
+        const {done, value} = await rd.read();
+        if(done) break;
+        if(!value || !value.length) continue;
+        if(value.length > buf.length - got) throw new Error('响应超出预期长度');
+        buf.set(value, got); got += value.length;
+        const now = performance.now();
+        if(now - tick > 200){ tick = now; setLoad(`${label} ${pctStr(got, rec.len)}`); }
+      }
+    }else{
+      const ab = await r.arrayBuffer();
+      if(ab.byteLength > buf.length) throw new Error('响应超出预期长度');
+      buf.set(new Uint8Array(ab), 0); got = ab.byteLength;
+    }
+    if(got !== rec.len) throw new Error(`长度不符 ${got}/${rec.len}`);
+    return buf.buffer;
+  }finally{ clearTimeout(timer); }
+}
+
+/* 多源竞速：先到先用，其余丢弃；全失败才抛错 */
+function raceSrcs(list, rec, label){
+  return new Promise((resolve, reject) => {
+    let pending = list.length, done = false;
+    const errs = [];
+    for(const c of list){
+      const t0 = performance.now();
+      Promise.resolve()
+        .then(() => c.run())
+        .then(buf => {
+          const ms = performance.now() - t0;
+          logSrc(c.name, rec.len, ms, true);
+          if(done) return;
+          done = true;
+          resolve(buf);
+        })
+        .catch(e => {
+          logSrc(c.name, rec.len, performance.now() - t0, false);
+          errs.push(`${c.name}:${(e && e.message) || e}`);
+          if(--pending === 0 && !done){
+            done = true;
+            reject(new Error(errs.join(' | ')));
+          }
+        });
+    }
+  });
+}
+
+async function fetchPacked(rec, label){
+  const srcs = (PACKS && PACKS.sources && PACKS.sources.length) ? PACKS.sources : FALLBACK_SOURCES;
+  const useMirror = !!MIRROR;
+
+  // 1) AtomGit 镜像优先（桥或 CORS 可用），失败再降级代理
+  if(useMirror){
+    const t0 = performance.now();
+    try{
+      const buf = await readAtomGit(rec.off, rec.len, label);
+      logSrc(bridge() ? 'atomgit+bridge' : 'atomgit', rec.len, performance.now() - t0, true);
+      return buf;
+    }catch(e){
+      logSrc(bridge() ? 'atomgit+bridge' : 'atomgit', rec.len, performance.now() - t0, false);
+      console.warn('[src] AtomGit 镜像失败，降级代理', e && e.message);
+    }
+  }
+
+  // 2) 代理竞速（最多两个并行，其余为后备）
+  const head = srcs.slice(0, 2).map(s => ({name: s, run: () => readProxy(s, rec, label)}));
+  const tail = srcs.slice(2).map(s => ({name: s, run: () => readProxy(s, rec, label)}));
+  try{
+    return await raceSrcs(head, rec, label);
+  }catch(e){
+    console.warn('[src] 前两个代理失败，继续后备源', e && e.message);
+  }
+  if(tail.length) return raceSrcs(tail, rec, label);
+  throw new Error('全部快源失败');
+}
+
+function parseGLB(buf){
+  return new Promise((res, rej) => loader.parse(buf, '', res, rej));
+}
+
+async function loadGLB(rel){
+  const rec = packFor(rel);
+  if(rec){
+    try{
+      const buf = await fetchPacked(rec, '加载模型');
+      return await parseGLB(buf);
+    }catch(e){
+      console.warn('[pack] 回退 Pages 直连', rel, e && e.message);
+    }
+  }
+  const url = resolveUrl(rel);
+  return new Promise((res, rej) => loader.load(url, res, undefined, rej));
+}
+
+let sweep = 0;
+function applyAutoTextures(){
+  for(const mm of matSlots){
+    if(mm.map) continue;
+    const list = texMap[mm.name] || [];
+    if(!list.length) continue;
+    const hit = list[0];
+    texLoader.load(hit.tex, tx => {
+      tx.colorSpace = THREE.SRGBColorSpace;
+      tx.flipY = false;
+      mm.map = tx; mm.needsUpdate = true;
+      sweep++;
+    }, undefined, () => {});
+  }
+}
+
+// ---------- animation ----------
+
+// ===== empr anim align (bind-pose re-basing) =====
+// 症状：CUE4Parse -> PSA -> GLB 的动画通道其静态偏移与 PSK 绑定姿态不一致，
+// 直接播放会把骨骼甩飞（长条拉伸/爆炸）。修法：把动画视为相对首帧的增量，
+// 叠加到网格自身的绑定局部 TRS 上：R(t)=Rb*(R0^-1*Rt)，T(t)=Tb+(Tt-T0)。
+let bindPose = null;
+function emprCaptureBind(root){
+  const map = new Map();
+  root.traverse(o => {
+    if(!o) return;
+    if(o.isBone || o.type === 'Bone' || o.isObject3D){
+      if(!map.has(o.name)){
+        const bp = o.parent;
+        const isRoot = !bp || !(bp.isBone || bp.type === 'Bone');
+        map.set(o.name, {p:o.position.clone(), q:o.quaternion.clone(), r:isRoot});
+      }
+    }
+  });
+  return map;
+}
+// 时间轴重建：PSA→GLB 的采样时间全部写成同一值（如全为 1.0），
+// 导致 clip.duration 塌缩为 1 且关键帧无递增，动画采样恒取一端。
+// 这里按帧序号与帧率重建单调时间轴。
+function emprTimes(times, k, fps){
+  const f = (fps && fps > 1) ? fps : 30;
+  let mono = k > 1;
+  for(let i = 1; i < k && mono; i++){ if(!(times[i] > times[i-1])) mono = false; }
+  if(mono && times[k-1] > 0.0001) return {times, fixed:false, dur:times[k-1]};
+  const out = new Float32Array(k);
+  for(let i = 0; i < k; i++) out[i] = i / f;
+  return {times: out, fixed:true, dur: (k - 1) / f};
+}
+
+function emprAlignClip(clip, bind, fps){
+  if(!clip || !bind || !bind.size) return {clip, fixed:0, skipped:0};
+  const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), q0i = new THREE.Quaternion();
+  const out = []; let fixed = 0, skipped = 0, retimed = 0; let dur = 0;
+  for(const tr of clip.tracks){
+    const dot = tr.name.lastIndexOf('.');
+    const nm = dot > 0 ? tr.name.slice(0, dot) : tr.name;
+    const prop = dot > 0 ? tr.name.slice(dot + 1) : '';
+    const b = bind.get(nm);
+    if(!b || (prop !== 'position' && prop !== 'quaternion') || !tr.values || !tr.values.length){
+      out.push(tr); skipped++; continue;
+    }
+    const v = tr.values;
+    if(prop === 'position'){
+      const n = Math.floor(v.length / 3);
+      if(n < 1 || !b.p){ out.push(tr); skipped++; continue; }
+      const dx = v[0], dy = v[1], dz = v[2];
+      const nv = new Float32Array(v.length);
+      for(let i = 0; i < n; i++){
+        nv[3*i]   = b.p.x + (b.r ? (v[3*i]   - dx) : 0);
+        nv[3*i+1] = b.p.y + (b.r ? (v[3*i+1] - dy) : 0);
+        nv[3*i+2] = b.p.z + (b.r ? (v[3*i+2] - dz) : 0);
+      }
+      const tm = emprTimes(tr.times, n, fps); if(tm.fixed) retimed++; dur = Math.max(dur, tm.dur);
+      out.push(new THREE.VectorKeyframeTrack(tr.name, tm.times, nv));
+      fixed++;
+    }else{
+      const n = Math.floor(v.length / 4);
+      if(n < 1 || !b.q){ out.push(tr); skipped++; continue; }
+      q0i.set(v[0], v[1], v[2], v[3]).normalize().invert();
+      const nv = new Float32Array(v.length);
+      for(let i = 0; i < n; i++){
+        qa.set(v[4*i], v[4*i+1], v[4*i+2], v[4*i+3]).normalize();
+        qb.copy(q0i).multiply(qa);
+        qa.copy(b.q).multiply(qb).normalize();
+        nv[4*i] = qa.x; nv[4*i+1] = qa.y; nv[4*i+2] = qa.z; nv[4*i+3] = qa.w;
+      }
+      const tq = emprTimes(tr.times, n, fps); if(tq.fixed) retimed++; dur = Math.max(dur, tq.dur);
+      out.push(new THREE.QuaternionKeyframeTrack(tr.name, tq.times, nv));
+      fixed++;
+    }
+  }
+  return {clip: new THREE.AnimationClip((clip.name || 'clip') + '.empr', dur > 0 ? dur : clip.duration, out), fixed, skipped, retimed, dur};
+}
+
+// 暴露给自测脚本（不影响正常使用）
+window.__empr = { get model(){return model;}, get mixer(){return mixer;}, get bind(){return bindPose;},
+  align: emprAlignClip, capture: emprCaptureBind, clip: () => currentClip, sel: () => curMesh,
+  ready: () => !!model,
+  loadText: () => ld.textContent,
+  stOpen: () => !stPop.hidden,
+  bbox: () => { if(!model) return null; model.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(model); const s = b.getSize(new THREE.Vector3());
+    return {x:+s.x.toFixed(2), y:+s.y.toFixed(2), z:+s.z.toFixed(2)}; },
+  seek: t => { if(!mixer) return -1; const sp = mixer.timeScale; mixer.timeScale = 1; mixer.setTime(t); mixer.timeScale = sp; model.updateMatrixWorld(true); return mixer.time; },
+  bindings: () => { if(!mixer) return null; return (mixer._bindings||[]).map(b => ({ p: b.path, node: !!b.node, tn: b.targetNode ? 1 : 0 })).slice(0,4); },
+  nbind: () => { if(!mixer) return null; const bs = mixer._bindings||[]; return { total: bs.length, withNode: bs.filter(b=>b.node).length, act: mixer._actions.length, ts: mixer.timeScale, t: mixer.time }; },
+  raw: () => { const a = currentClip; if(!a) return null; const c = a.getClip(); const tr = c.tracks[0]; return { name: tr.name, times:[tr.times[0], tr.times[tr.times.length-1]], v0: Array.from(tr.values.slice(0,4)).map(x=>+x.toFixed(3)), vN: Array.from(tr.values.slice(-4)).map(x=>+x.toFixed(3)) }; },
+  tracks: () => { const a = currentClip; if(!a) return null; const c = a.getClip ? a.getClip() : a; const tr = c.tracks || []; return {n:tr.length, d:+(c.duration||0).toFixed(3), ts: tr.slice(0,2).map(t=>({n:t.name, k:t.times.length}))}; },
+  cfg: () => ({...CFG, yup: YUP_MODE, live: LIVE.length}),
+  live: () => LIVE.length,
+  clear: () => { clearScene(false); return LIVE.length; },
+  bridge: () => !!bridge(),
+  mirror: () => MIRROR ? {chunks:MIRROR.chunks.length, total:MIRROR.total, base:MIRROR.base, chunkMB:+(MIRROR.total/1048576).toFixed(1)} : null,
+  srcs: (n) => SRC_STATS.slice(-(n || 10)),
+  box: () => { if(!model) return null; model.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(model); const s = b.getSize(new THREE.Vector3()); return {x:+s.x.toFixed(2), y:+s.y.toFixed(2), z:+s.z.toFixed(2)}; } };
+
+async function applyAnim(rel){
+  if(!rel || !model) return;
+  const m = curMesh;
+  setLoad('加载动画…');
+  try{
+    let gltf = clipCache.get(rel);
+    if(!gltf){ gltf = await loadGLB(rel); clipCache.set(rel, gltf); }
+    const raw = (gltf.animations || [])[0];
+    if(!raw) throw new Error('该 GLB 无 animation');
+    const names = new Set();
+    model.traverse(o => names.add(o.name));
+    let hit = 0;
+    for(const t of raw.tracks){
+      const n = t.name.split('.')[0];
+      if(names.has(n)) hit++;
+    }
+    const ratio = raw.tracks.length ? hit / raw.tracks.length : 0;
+    const fx = emprAlignClip(raw, bindPose);
+    const clip = fx.clip;
+    if(mixer) mixer.stopAllAction();
+    mixer = new THREE.AnimationMixer(model);
+    currentClip = mixer.clipAction(clip);
+    currentClip.play();
+    playing = true; $('#btnPlay').textContent = '暂停';
+    if(autoFit) frameWithAnim(model, clip);
+    if(ratio < 0.5){
+      $('#hWarn').textContent = `动画轨道与模型骨骼匹配率仅 ${(ratio*100).toFixed(0)}%，可能不驱动`;
+    }else if(fx.fixed){
+      $('#hWarn').textContent = `empr 修正：${fx.fixed} 条骨骼轨道已按绑定姿态重新对齐（TX+RX）`;
+    }else{
+      $('#hWarn').textContent = '';
+    }
+    setLoad('');
+  }catch(e){ setLoad('动画失败: ' + e.message); }
+}
+
+// ---------- framing ----------
+function frame(obj){
+  const box = new THREE.Box3().setFromObject(obj);
+  if(box.isEmpty()) return;
+  const size = box.getSize(new THREE.Vector3());
+  const c = box.getCenter(new THREE.Vector3());
+  const h = Math.max(size.y, .5);
+  const d = h / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) * 1.5;
+  camera.position.set(c.x, c.y + h*0.06, c.z + d);
+  camera.near = Math.max(d/2000, 0.005); camera.far = d*40; camera.updateProjectionMatrix();
+  controls.target.copy(c);
+  controls.update();
+  const s = Math.max(size.x, size.z) * 2.2;
+  grid.scale.setScalar(Math.max(s/8, .2));
+}
+function frameWithAnim(obj, clip){
+  if(!clip || !clip.duration || !isFinite(clip.duration)){ frame(obj); return; }
+  const box = new THREE.Box3().setFromObject(obj);
+  const bs = []; obj.traverse(o => { if(o.isBone) bs.push(o); });
+  const em = new THREE.AnimationMixer(obj);
+  em.clipAction(clip).play();
+  const b2 = new THREE.Box3(), pv = new THREE.Vector3();
+  const N = 14;
+  for(let i = 0; i < N; i++){
+    em.setTime(clip.duration * i / (N - 1));
+    obj.updateMatrixWorld(true);
+    for(const b of bs){ b.getWorldPosition(pv); b2.expandByPoint(pv); }
+  }
+  em.stopAllAction();
+  if(!b2.isEmpty()) box.union(b2);
+  if(box.isEmpty()) return;
+  const size = box.getSize(new THREE.Vector3());
+  const c = box.getCenter(new THREE.Vector3());
+  const h = Math.max(size.y, .5);
+  const d = h / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) * 1.7;
+  camera.position.set(c.x, c.y + h * 0.04, c.z + d);
+  camera.near = Math.max(d / 2000, .005); camera.far = d * 40; camera.updateProjectionMatrix();
+  controls.target.copy(c);
+  controls.update();
+  const sc = Math.max(size.x, size.z) * 2.2;
+  grid.scale.setScalar(Math.max(sc / 8, .2));
+}
+function resetView(){ if(model){ autoFit = true; frameWithAnim(model, currentClip ? currentClip.getClip() : null); } }
+
+// ---------- textures pane ----------
+function buildTexPane(){
+  const box = $('#listTex'); box.innerHTML = '';
+  if(!matSlots.length){
+    box.innerHTML = '<div class="grp">请先选择一个模型</div>';
+    return;
+  }
+  const info = document.createElement('div');
+  info.style.cssText = 'color:var(--dim);font-size:11px;margin-bottom:8px';
+  const bound = matSlots.filter(m => m.map).length;
+  info.textContent = `GLB 自包含贴图：${bound}/${matSlots.length} 个材质已带 baseColor 贴图`
+    + (texIndex.length ? '；可用下方下拉手动替换。' : '。');
+  box.appendChild(info);
+
+  for(const mm of matSlots){
+    const cands = texMap[mm.name] || [];
+    const d = document.createElement('div');
+    d.className = 'tex';
+    const head = document.createElement('div');
+    head.className = 'mn';
+    head.textContent = mm.name || '(无名材质)';
+    const sc = document.createElement('div');
+    sc.className = 'sc';
+    sc.textContent = mm.map
+      ? `内嵌贴图 ${mm.map.image ? (mm.map.image.width + '×' + mm.map.image.height) : ''}`
+      : '纯色 PBR（无贴图）';
+    d.appendChild(head); d.appendChild(sc);
+    if(texIndex.length){
+      const sel = document.createElement('select');
+      sel.innerHTML = '<option value="">— 保持当前 —</option>';
+      for(const c of cands){
+        const o = document.createElement('option');
+        o.value = c.tex; o.textContent = c.tex.split('/').pop() + ` (${c.score})`;
+        sel.appendChild(o);
+      }
+      if(cands.length) sel.value = cands[0].tex;
+      sel.onchange = () => setTex(mm, sel.value);
+      d.appendChild(sel);
+    }
+    box.appendChild(d);
+  }
+
+  if(texIndex.length){
+    const all = document.createElement('div');
+    all.className = 'tex';
+    all.innerHTML = `<div class="mn">全量贴图检索（${texIndex.length}）</div>`;
+    const s = document.createElement('select');
+    s.innerHTML = '<option value="">— 选择贴图 —</option>'
+      + texIndex.map(t => `<option value="${t}">${t}</option>`).join('');
+    const b = document.createElement('button');
+    b.textContent = '应用到当前模型的全部材质';
+    b.style.cssText = 'margin-top:4px;padding:5px;background:var(--panel);color:var(--fg);'
+      + 'border:1px solid var(--line);border-radius:5px;cursor:pointer';
+    b.onclick = () => { if(s.value) for(const mm of matSlots) setTex(mm, s.value); };
+    all.appendChild(s); all.appendChild(b);
+    box.appendChild(all);
+  }
+}
+function setTex(mm, tex){
+  if(!tex){ mm.map = null; mm.needsUpdate = true; return; }
+  texLoader.load(tex, tx => {
+    tx.colorSpace = THREE.SRGBColorSpace; tx.flipY = false;
+    mm.map = tx; mm.needsUpdate = true;
+  });
+}
+
+function buildFails(){
+  const f = MF.fails || [];
+  if(!f.length) return;
+  $('#failBox').innerHTML = '<div class="grp">转换失败 ' + f.length + '</div>'
+    + f.map(x => `<div style="color:var(--dim);font-size:11px;word-break:break-all">`
+        + `${esc(x.src)} — ${esc(x.error)}</div>`).join('');
+}
+
+// ---------- UI events ----------
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  $('#paneMesh').hidden = b.dataset.tab !== 'mesh';
+  $('#paneTex').hidden = b.dataset.tab !== 'tex';
+  $('#paneSet').hidden = b.dataset.tab !== 'set';
+  $('#paneInfo').hidden = b.dataset.tab !== 'info';
+  if(b.dataset.tab === 'tex') buildTexPane();
+  if(b.dataset.tab === 'set') syncSetPane();
+});
+// ---------- 页面设置事件 ----------
+$('#swStack').onchange = e => {
+  CFG.stack = e.target.checked;
+  if(CFG.stack) CFG.autoClear = false; // 叠加与自动清屏互斥，避免语义冲突
+  saveCfg(); syncSetPane();
+  setLoad(CFG.stack ? '叠加显示：已开启' : '叠加显示：已关闭');
+};
+$('#swAutoClear').onchange = e => {
+  CFG.autoClear = e.target.checked;
+  if(CFG.autoClear) CFG.stack = false;
+  saveCfg(); syncSetPane();
+  setLoad(CFG.autoClear ? '选模型前自动清屏：已开启' : '选模型前自动清屏：已关闭');
+};
+$('#btnClear').onclick = () => clearScene(false);
+$('#btnClearBar').onclick = () => clearScene(false);
+$('#btnStackOff').onclick = () => { keepOnlyCurrent(); setLoad('已只保留当前模型'); };
+$('#qMesh').oninput = e => { filterMesh = e.target.value.trim(); buildMeshList(); };
+$('#qTex').oninput = e => {
+  const q = e.target.value.toLowerCase();
+  document.querySelectorAll('#listTex .tex select').forEach(s => {
+    for(const o of s.options){
+      if(!o.value) continue;
+      o.hidden = q && !o.value.toLowerCase().includes(q);
+    }
+  });
+};
+$('#selAnim').onchange = e => applyAnim(e.target.value);
+$('#btnPlay').onclick = e => {
+  if(!mixer) return;
+  playing = !playing;
+  mixer.timeScale = playing ? parseFloat($('#selSpeed').value) : 0;
+  e.target.textContent = playing ? '暂停' : '播放';
+};
+$('#selSpeed').onchange = e => { if(mixer && playing) mixer.timeScale = parseFloat(e.target.value); };
+let wire = false;
+$('#btnWire').onclick = () => {
+  wire = !wire;
+  if(!model) return;
+  model.traverse(o => {
+    if(!o.isMesh) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    mats.forEach(mm => { if(mm) mm.wireframe = wire; });
+  });
+};
+$('#btnReset').onclick = resetView;
+$('#btnShot').onclick = () => {
+  renderer.render(scene, camera);
+  const a = document.createElement('a');
+  a.download = (curMesh ? curMesh.title : 'shot') + '.png';
+  a.href = renderer.domElement.toDataURL('image/png');
+  a.click();
+};
+addEventListener('keydown', e => {
+  if(e.key === 'r' && !e.metaKey && !e.ctrlKey) resetView();
+});
+
+// ---------- loop ----------
+let last = performance.now(), fpsT = 0, fpsN = 0;
+function animate(){
+  const t = performance.now(), dt = (t - last) / 1000; last = t;
+  if(mixer) mixer.update(dt);
+  controls.update();
+  renderer.render(scene, camera);
+  requestAnimationFrame(animate);
+}
+
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g,
+  c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function fmt(n){ return (n == null) ? '-' : n.toLocaleString(); }
+function disposeTree(o){
+  o.traverse(c => {
+    if(c.geometry) c.geometry.dispose();
+    const mats = c.material ? (Array.isArray(c.material) ? c.material : [c.material]) : [];
+    mats.forEach(mm => { if(mm){ if(mm.map) mm.map.dispose(); mm.dispose(); } });
+  });
+}
+
+// 侧栏收起 / 展开（状态记忆，快捷键 \ 或 b）
+function setFold(v){
+  document.body.classList.toggle('side-folded', v);
+  try{ localStorage.setItem('sideFold', v ? '1' : '0'); }catch(e){}
+}
+$('#btnFold').onclick = () => setFold(true);
+$('#btnUnfold').onclick = () => setFold(false);
+addEventListener('keydown', e => {
+  if(e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+  if(e.key === 'b' || e.key === 'B' || e.key === '\\'){ setFold(!document.body.classList.contains('side-folded')); }
+});
+const narrowMQ = matchMedia('(max-width:700px)');
+function isNarrow(){ return narrowMQ.matches; }
+try{
+  const saved = localStorage.getItem('sideFold');
+  setFold(saved === null ? isNarrow() : saved === '1');
+}catch(e){ setFold(isNarrow()); }
+
+resize();
+boot().catch(e => { setLoad('索引加载失败: ' + e.message); });
+</script>
+</body>
+</html>

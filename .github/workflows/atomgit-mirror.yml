@@ -1,0 +1,117 @@
+name: Mirror to AtomGit
+
+on:
+  workflow_dispatch:
+    inputs:
+      chunk_mb:
+        description: 分片大小（MB）
+        default: "200"
+        required: false
+      verify_only:
+        description: 只校验远端已有资产（不重新下载）
+        default: "false"
+        required: false
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: atomgit-mirror
+  cancel-in-progress: false
+
+env:
+  SRC_URL: https://github.com/ytpdre/usmap-dump/releases/download/usmap-glb/usmap-glb.bin
+  AG_REPO: aztcd/motion
+  AG_TAG: empr
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch container
+        if: ${{ github.event.inputs.verify_only != 'true' }}
+        run: |
+          set -euo pipefail
+          curl -L --retry 5 --retry-all-errors --max-time 2400 -o /tmp/usmap-glb.bin "$SRC_URL"
+          ls -l /tmp/usmap-glb.bin
+          python3 - <<'EOF'
+          import os
+          sz = os.path.getsize('/tmp/usmap-glb.bin')
+          print('size', sz)
+          assert sz > 1_000_000_000, sz
+          EOF
+
+      - name: Split into chunks
+        if: ${{ github.event.inputs.verify_only != 'true' }}
+        run: |
+          set -euo pipefail
+          python3 tools/build_mirror.py --src /tmp/usmap-glb.bin --out-dir /tmp/mirror \
+            --index atomgit.json --repo "$AG_REPO" --tag "$AG_TAG" \
+            --chunk-mb "${{ github.event.inputs.chunk_mb || '200' }}"
+          ls -l /tmp/mirror | head -20
+
+      - name: Upload to AtomGit
+        if: ${{ github.event.inputs.verify_only != 'true' }}
+        env:
+          ATOMGIT_TOKEN: ${{ secrets.ATOMGIT_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ATOMGIT_TOKEN:-}" ]; then echo "缺少 ATOMGIT_TOKEN secret"; exit 1; fi
+          python3 tools/atomgit_upload.py --repo "$AG_REPO" --tag "$AG_TAG" --dir /tmp/mirror \
+            --name "empr GLB 容器镜像" --notes "usmap-glb.bin 分片（empr 站点 AtomGit 加速源）"
+
+      - name: Commit mirror index
+        if: ${{ github.event.inputs.verify_only != 'true' }}
+        run: |
+          set -euo pipefail
+          python3 - <<'EOF'
+          import base64, json, os, urllib.request
+          tok = os.environ['GITHUB_TOKEN']; repo = os.environ['GITHUB_REPOSITORY']
+          H = {'Authorization': 'Bearer ' + tok, 'Accept': 'application/vnd.github+json', 'User-Agent': 'mirror-index'}
+          def req(method, path, body=None):
+              r = urllib.request.Request('https://api.github.com' + path,
+                                         data=json.dumps(body).encode() if body else None,
+                                         headers=H, method=method)
+              with urllib.request.urlopen(r, timeout=60) as resp:
+                  return resp.status, json.loads(resp.read().decode() or '{}')
+          content = open('atomgit.json', 'rb').read()
+          body = {'message': 'mirror: update atomgit.json (chunk index)', 'content': base64.b64encode(content).decode()}
+          try:
+              st, cur = req('GET', '/repos/%s/contents/atomgit.json' % repo)
+              if st == 200: body['sha'] = cur['sha']
+          except Exception:
+              pass
+          st, _ = req('PUT', '/repos/%s/contents/atomgit.json' % repo, body)
+          print('commit atomgit.json ->', st, len(content))
+          EOF
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify remote assets
+        env:
+          ATOMGIT_TOKEN: ${{ secrets.ATOMGIT_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 - <<'EOF'
+          import json, os, urllib.request
+          tok = os.environ['ATOMGIT_TOKEN']
+          url = 'https://atomgit.com/api/v5/repos/aztcd/motion/releases/tags/empr'
+          r = urllib.request.Request(url, headers={'PRIVATE-TOKEN': tok, 'User-Agent': 'mv'})
+          with urllib.request.urlopen(r, timeout=60) as resp:
+              rel = json.loads(resp.read())
+          got = {a['name']: int(a.get('size') or 0) for a in rel.get('assets') or []}
+          idx = json.load(open('atomgit.json'))
+          bad = 0
+          for c in idx['chunks']:
+              rs = got.get(c['name'], -1)
+              flag = 'OK' if rs == c['size'] else 'MISMATCH'
+              if rs != c['size']: bad += 1
+              print('%-22s expect=%10d remote=%10d %s' % (c['name'], c['size'], rs, flag))
+          print('total', idx['total'], 'chunks', len(idx['chunks']))
+          if bad: raise SystemExit('远端不一致 %d 片' % bad)
+          print('ALL OK')
+          EOF
