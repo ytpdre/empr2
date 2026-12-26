@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         empr 加速桥 · AtomGit 直链
 // @namespace    https://ytpdre.github.io/empr/
-// @version      1.2.0
+// @version      1.2.1
 // @description  让 empr / empr2 GLB 浏览器通过 AtomGit 镜像以 HTTP Range 高速取流；AtomGit 直链无 CORS，本脚本用 GM_xmlhttpRequest 绕过并校验长度。
 // @author       marvis
 // @match        https://ytpdre.github.io/*
@@ -15,6 +15,8 @@
 // @connect      *.gitcode.com
 // @connect      atomgit.net
 // @connect      *.atomgit.net
+// @updateURL    https://ytpdre.github.io/empr2/empr-bridge.user.js
+// @downloadURL  https://ytpdre.github.io/empr2/empr-bridge.user.js
 // @run-at       document-start
 // @noframes
 // ==/UserScript==
@@ -22,7 +24,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '1.2.0';
+  const VERSION = '1.2.1';
   const W = (typeof unsafeWindow !== 'undefined' && unsafeWindow) ? unsafeWindow : window;
   const D = W.document;
 
