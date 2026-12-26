@@ -365,6 +365,7 @@ async function boot(){
   paintMirror();
   paintCors();
   probeCors();          // 不阻塞首帧：异步实测跨域能力，结果回来后再刷新提示
+  watchBridge();        // 脚本晚期注入 / 刚装完刷新时也能自动识别油猴桥
   animate();
 }
 function MATCH_SIZE(n){ return n ? `(${n})` : ''; }
@@ -482,8 +483,24 @@ let MIRROR = null;      // AtomGit 分片镜像索引（atomgit.json）
 const SRC_STATS = [];   // 每个源的实际取流记录，供自检 / 调试
 
 function bridge(){
-  const b = (typeof window !== 'undefined') ? window.__emprBridge : null;
-  return (b && b.supports && typeof b.fetchRange === 'function') ? b : null;
+  const b = (typeof window !== 'undefined') ? (window.__emprBridge || null) : null;
+  // 放宽判定：只要求具备 fetchRange（老版本脚本无 supports 字段也能用）
+  return (b && typeof b.fetchRange === 'function') ? b : null;
+}
+// 脚本可能在页面启动后才注入（TM 权限、手动启用、刚装完刷新等），一旦出现立即重检
+function watchBridge(){
+  let tries = 0;
+  const tick = () => {
+    tries++;
+    const b = bridge();
+    if(b){
+      if(XCORS.state !== 'on' || XCORS.kind !== 'bridge'){ probeCors(); }
+      return;
+    }
+    if(tries < 60) setTimeout(tick, 500);   // 30s 内每 0.5s 兜底轮询
+  };
+  setTimeout(tick, 500);
+  try{ addEventListener('empr-bridge-ready', () => { if(XCORS.state !== 'on') probeCors(); }); }catch(e){}
 }
 function logSrc(src, bytes, ms, ok){
   SRC_STATS.push({src, bytes, ms: Math.round(ms), ok, dup: false});
@@ -532,7 +549,10 @@ try{ window.__emprCors = XCORS; }catch(e){}
 function corsText(){
   if(XCORS.state === 'probing') return '跨域检测：探测 AtomGit 分片…';
   if(XCORS.state === 'on'){
-    if(XCORS.kind === 'bridge') return '跨域加速已启用 · 油猴桥直读 AtomGit';
+    if(XCORS.kind === 'bridge'){
+      const b = bridge();
+      return `跨域加速已启用 · 油猴桥${b && b.version ? ' v' + b.version : ''} 直读 AtomGit`;
+    }
     return `跨域加速已启用 · AtomGit 直读 ${(XCORS.bytes/1024).toFixed(0)}KB / ${XCORS.ms}ms`;
   }
   if(XCORS.state === 'off'){
@@ -546,7 +566,11 @@ function paintCors(){
   const t = corsText();
   const on = XCORS.state === 'on';
   if(el){
-    el.textContent = t;
+    // 未启用时给一条就地安装/更新脚本的入口，装完刷新即可；本轮脚本已修 @match 覆盖 empr2
+    el.innerHTML = (typeof esc === 'function' ? esc(t) : t)
+      + (XCORS.state === 'off'
+          ? ` · <a href="empr-bridge.user.js" target="_blank" style="color:#7fb6ff;text-decoration:underline">安装/更新油猴脚本</a>`
+          : '');
     el.style.color = on ? '#4ade80' : (XCORS.state === 'off' ? 'var(--warn)' : '#8a8f98');
   }
   if(s){ s.textContent = t.replace(/^跨域(检测|加速)[:：]?/, ''); }
@@ -559,9 +583,31 @@ async function probeCors(){
     paintCors(); return XCORS;
   }
   const c = MIRROR.chunks[0];
+  const url = MIRROR.base + c.name;
   const want = Math.min(65536, c.size);   // 只取 64KB 探针，不动大流量
   XCORS.state = 'probing'; XCORS.kind = BR ? 'bridge' : ''; XCORS.note = ''; XCORS.bytes = 0; XCORS.ms = 0;
   paintCors();
+  let bridgeErr = '';
+
+  // A) 有油猴桥：直接用桥自己取 64KB，等于端到端验证脚本是否真能跨域
+  if(BR){
+    const t0 = performance.now();
+    try{
+      const ab = await BR.fetchRange(url, 0, want - 1, 15000);
+      if(ab && ab.byteLength === want){
+        XCORS.state = 'on'; XCORS.kind = 'bridge'; XCORS.bytes = want;
+        XCORS.ms = Math.round(performance.now() - t0);
+        XCORS.note = 'HTTP Range 直读 AtomGit 成功';
+        XCORS.at = Date.now();
+        paintCors(); return XCORS;
+      }
+      bridgeErr = `桥返回长度 ${ab ? ab.byteLength : 0}/${want}`;
+    }catch(e){
+      bridgeErr = '桥取流失败：' + String((e && e.message) || e).slice(0, 70);
+    }
+  }
+
+  // B) 无桥，或桥失败：再测浏览器能否原生跨域直读
   const t0 = performance.now();
   let st = 0, got = 0, err = '';
   try{
@@ -569,8 +615,7 @@ async function probeCors(){
     const timer = setTimeout(() => ctl.abort(), 15000);
     let ab = null;
     try{
-      const r = await fetch(MIRROR.base + c.name,
-        {headers:{Range:`bytes=0-${want - 1}`}, cache:'no-store', signal: ctl.signal});
+      const r = await fetch(url, {headers:{Range:`bytes=0-${want - 1}`}, cache:'no-store', signal: ctl.signal});
       st = r.status;
       ab = await r.arrayBuffer();     // 被 CORS / CORB 拦截时此处抛错；no-cors 的 opaque 响应同样不可读
     }finally{ clearTimeout(timer); }
@@ -581,12 +626,9 @@ async function probeCors(){
   const ms = Math.round(performance.now() - t0);
   if((st === 206 || st === 200) && got === want){
     XCORS.state = 'on'; XCORS.kind = 'direct'; XCORS.ms = ms; XCORS.bytes = got; XCORS.note = `HTTP ${st}`;
-  }else if(BR){
-    XCORS.state = 'on'; XCORS.kind = 'bridge'; XCORS.ms = ms; XCORS.bytes = got;
-    XCORS.note = err ? '直连被拦截，走油猴桥' : `直连不可用（HTTP ${st || '-'}），走油猴桥`;
   }else{
-    XCORS.state = 'off'; XCORS.kind = 'blocked'; XCORS.ms = ms;
-    XCORS.note = err ? String(err).slice(0, 60) : `HTTP ${st} · ${got}/${want}B`;
+    XCORS.state = 'off'; XCORS.kind = BR ? 'bridge-failed' : 'blocked'; XCORS.ms = ms;
+    XCORS.note = bridgeErr || (err ? String(err).slice(0, 60) : `HTTP ${st} · ${got}/${want}B`);
   }
   XCORS.at = Date.now();
   paintCors();
