@@ -133,18 +133,18 @@
       <div class="setblk">
         <div class="sett">叠加显示</div>
         <label class="sw"><input type="checkbox" id="swStack"><span>允许同时显示多个模型</span></label>
-        <div class="setd">关闭时（默认），选择新模型会先移除场景中已有模型，只保留一个。开启后新模型叠加在场景里，可做多模型对比。</div>
+        <div class="setd">关闭时（默认），选择新模型会先移除场景中已有模型，场景内始终只有一个模型。开启后新模型叠加在场景里，可做多模型对比（开启叠加会自动关闭下面的自动清屏）。</div>
         <button id="btnStackOff" type="button">只保留当前模型</button>
       </div>
       <div class="setblk">
         <div class="sett">清屏</div>
         <label class="sw"><input type="checkbox" id="swAutoClear" checked><span>选择模型前自动清屏</span></label>
-        <div class="setd">关闭后选模型不清屏，效果等同叠加显示；也可随时点下面按钮立即清空场景。</div>
+        <div class="setd">开启时（默认）每次选择模型前先清空场景；关闭后不清屏，但只有“叠加显示”开启时才会真正保留多个模型，叠加关闭时仍然替换。也可点下面按钮立即清空场景。</div>
         <button id="btnClear" type="button">立即清屏</button>
       </div>
       <div class="setblk">
         <div class="sett">坐标轴（Z-up → Y-up）</div>
-        <div class="setd">本站在数据进入场景前完成 UE Z-up 到 glTF Y-up 的转换，模型直立、不再躺倒。当前状态：<b id="setYup">—</b></div>
+        <div class="setd">网格 GLB 已在导出侧烘焙 EMPR_YUP 旋转节点（绕 X 轴 -90°），数据本身即 Y-up；动画轨道坐标不变，随骨架一同转换。当前状态：<b id="setYup">—</b></div>
       </div>
       <div class="setblk">
         <div class="sett">场景</div>
@@ -395,7 +395,8 @@ async function selectMesh(m){
   if(isNarrow()) setFold(true); // 窄屏：选完模型即收起侧栏，露出画面
   setLoad('加载 ' + m.title + ' …');
   const my = ++loadSeq;
-  const keepOld = CFG.stack || !CFG.autoClear;
+  // 只有“叠加开启且未要求自动清屏”才保留旧模型；其余情况一律替换，杜绝意外叠加
+  const keepOld = CFG.stack && !CFG.autoClear;
   if(!keepOld){
     if(mixer){ mixer.stopAllAction(); mixer = null; }
     for(const o of LIVE.slice()) unloadOne(o);
