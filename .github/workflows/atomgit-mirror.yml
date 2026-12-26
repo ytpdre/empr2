@@ -21,9 +21,9 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  SRC_URL: https://github.com/ytpdre/usmap-dump/releases/download/usmap-glb/usmap-glb.bin
+  SRC_URL: https://github.com/ytpdre/usmap-dump/releases/download/usmap-glb-yup/usmap-glb-yup.bin
   AG_REPO: aztcd/motion
-  AG_TAG: empr
+  AG_TAG: empr2
 
 jobs:
   mirror:
